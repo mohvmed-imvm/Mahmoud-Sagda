@@ -1,53 +1,112 @@
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import {
   ContactShadows,
   Environment,
   RoundedBox,
   Float,
-  Text,
+  Lightformer,
 } from "@react-three/drei";
 import * as THREE from "three";
 import "./index.css";
 
+const BASE = import.meta.env.BASE_URL;
+
+/* ===== غيّر القيمتين دول بس ===== */
+const PASSWORD = "1332026"; // الباسوورد (غيّره للي العميل عايزه)
+const HINT = "hint: 😉تاريخ مميز"; // سيبه "" لو مش عايز تلميح
+/* ================================ */
+
+// بيحوّل الأرقام العربي (٠١٢٣) لإنجليزي عشان الباسوورد يشتغل من أي كيبورد
+const normalizeDigits = (value) =>
+  value
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+    .trim();
+
+// متجهات مؤقتة بنعيد استخدامها بدل ما نعمل واحد جديد كل فريم
+const _pos = new THREE.Vector3();
+const _scl = new THREE.Vector3();
+const _zero = new THREE.Vector3(0, 0, 0);
+
 const STATIONS = [
   {
     number: 1,
-    audio: "/Salma-Mahmoud/assets/station1.mp3",
-    image: "/Salma-Mahmoud/assets/station1.jpg",
+    audio: `${BASE}assets/station1.mp3`,
+    image: `${BASE}assets/station1.jpg`,
     title: "المحطة الأولى",
   },
   {
     number: 2,
-    audio: "/Salma-Mahmoud/assets/station2.mp3",
-    image: "/Salma-Mahmoud/assets/station2.jpg",
+    audio: `${BASE}assets/station2.mp3`,
+    image: `${BASE}assets/station2.jpg`,
     title: "المحطة التانية",
   },
   {
     number: 3,
-    audio: "/Salma-Mahmoud/assets/station3.mp3",
-    image: "/Salma-Mahmoud/assets/station3.jpg",
+    audio: `${BASE}assets/station3.mp3`,
+    image: `${BASE}assets/station3.jpg`,
     title: "المحطة التالتة",
+  },
+  {
+    number: 4,
+    audio: `${BASE}assets/station4.mp3`,
+    image: `${BASE}assets/station4.jpg`,
+    title: "المحطة الرابعة",
   },
 ];
 
 const LETTER_LINES = [
-  { image: "/Salma-Mahmoud/assets/letter1.jpg", text: "بص يا حبيبي انا مش عارفه اقولك ايه ولا ابدأ منين بس كل اللي اعرفه انك بقيت حاجه كبيرة اوي في حياتي، بقيت الشخص اللي بحب احكيله كل حاجه واللي بستنى كلامه حتى لو يومي كله كان وحش، مجرد ما بتكلمني بحس اني بقيت احسن، مش عارفه انت عملت فيا ايه بس انا بقيت بحب وجودك في كل تفاصيل يومي.", side: "left" },
-  { image: "/Salma-Mahmoud/assets/letter2.jpg", text: "عارف اكتر حاجه بحبها فيك ايه؟ انك بقيت قريب لقلبي بشكل انا نفسي مكنتش متوقعاه، بقيت لما يحصل معايا حاجه اول واحد ييجي في بالي هو انت، ولما افرح ببقى عايزه افرحك معايا ولما ازعل ببقى محتاجه وجودك جنبي، يمكن دي حاجات بسيطة بالنسبالك بس بالنسبالي معناها انك بقيت حته مني.", side: "left" },
-  { image: "/Salma-Mahmoud/assets/letter3.jpg", text: "انا بحبك بطريقتي انا، مش لازم كل يوم اعرف اقولك كلام حلو ولا اعرف اوصفلك اللي جوايا، بس والله انت في قلبي اكتر بكتير من الكلام اللي بعرف اقوله، ساعات ببقى نفسي احضنك واحكيلك قد ايه وجودك فارق معايا وقد ايه انا بخاف على زعلك وبفرح من قلبي لما الاقيك مبسوط.", side: "left" },
-  { image: "/Salma-Mahmoud/assets/letter4.jpg", text: "نفسي افضل الشخص اللي تيجي تحكيله لما تكون مخنوق، واللي تضحك معاه من قلبك من غير ما تفكر في اي حاجه، نفسي تبقى عارف انك مش لوحدك وان فيه حد بيحبك بجد وبيفكر فيك حتى وهو مشغول، حد بيهمه زعلك وبيفضل يدعي ان ايامك تبقى حلوه وانك تفضل مبسوط دايما.", side: "left" },
-  { image: "/Salma-Mahmoud/assets/letter5.jpg", text: "انا مش عايزه منك حاجات كبيرة ولا مستنيه منك تبقى كامل، انا بحبك انت زي ما انت، بعيوبك قبل مميزاتك وبأيامك الحلوه والوحشه، ولو في يوم الدنيا ضغطت عليك او حسيت انك مش قادر تعمل حاجه، متحسش انك لازم تبقى قوي طول الوقت قدامي، انا عايزاك تبقى على طبيعتك معايا وتعرف اني بحبك في كل حالاتك.", side: "left" },
-  { image: "/Salma-Mahmoud/assets/letter6.jpg", text: "ممكن اوقات ازعل منك او اتضايق من حاجه تعملها، وممكن معرفش اعبر صح عن اللي مضايقني، بس ده عمره ما معناه انك بقيت شخص عادي عندي، بالعكس انت من الناس اللي زعلهم بيفرق معايا واللي كلمة منهم ممكن تفرحني طول اليوم، عشان كده كل اللي بتمناه اننا نفهم بعض ونفضل نختار بعض حتى وقت الخلاف.", side: "right" },
-  { image: "/Salma-Mahmoud/assets/letter7.jpg", text: "عارف انا بحب اتخيل ايه؟ اننا نفضل مع بعض واحنا بنكبر، ونفتكر كل المواقف اللي حصلت بينا ونضحك عليها، نفتكر اول كلامنا واول مره حسينا اننا قريبين من بعض، ونبقى لسه بنحب نقعد نتكلم بالساعات حتى لو مفيش حاجه جديدة نحكيها، عشان بالنسبالي الحلو مش في عدد المواقف الحلوه قد ما هو في الشخص اللي بعيشها معاه، والشخص ده هو انت.", side: "right" },
-  { image: "/Salma-Mahmoud/assets/letter8.jpg", text: "وسط كل الناس اللي ممكن اقابلها وكل الحاجات اللي ممكن تحصل في يومي، انت ليك مكان مختلف عندي، مكان مش محتاج تثبتلي فيه كل يوم انك تستاهل حبي، عشان انا حبيتك من قلبي وبقيت بشوف فيك حاجات يمكن انت نفسك مش واخد بالك منها، وبحب تفاصيلك الصغيرة اللي يمكن محدش يلاحظها غيري، وبحب احساس ان فيه بينا حاجه تخصنا احنا وبس.", side: "right" },
-  { image: "/Salma-Mahmoud/assets/letter9.jpg", text: "لو سألتني ايه اللي نفسي فيه منك، هقولك نفسي في الصراحه والاهتمام واننا نفضل نتكلم مع بعض حتى لما الدنيا تبقى زحمه، نفسي لما حاجه تضايقك متبعدش عني من غير ما تقولي، ولما انا ازعل نعرف نرجع نتكلم ونفهم بعض، مش عايزه علاقه مفيهاش مشاكل، انا عايزه علاقه مهما حصل فيها نعرف نصلح ونتمسك ببعض عشان احنا الاتنين لسه عايزين بعض.", side: "right" },
-  { image: "/Salma-Mahmoud/assets/letter10.jpg",text: "بحبك يا حبيبي، وبحب انك انت بالذات الشخص اللي قلبي ارتاحله بالشكل ده، ومهما حاولت اشرحلك مكانتك عندي هحس ان الكلام قليل، انا مش عارفه بكرا مخبيلنا ايه بس عارفه انك بالنسبالي مش مجرد حد بحبه وخلاص، انت حد بتمنى اشوفه مبسوط وناجح ومرتاح، وبتمنى افضل موجوده في حياته اشاركه فرحته واسنده في وقت تعبه، وربنا يخليك ليا ويفضل اللي بينا حلو مهما عدت علينا ايام.", side: "right" },
+  { image: `${BASE}assets/letter1.jpg`, text: "اول مرااا اتقابلنا فيهاا فاكر طبعاا يحموديي🥹🤍 اليوم دا بالنسبالي كان حلوو اويي عشان انا اصلا كنت متوترهه جداا اني نازله اقابلك ومكسوفه ومش عارفه اعمل اي وخايفه معرفش اتعامل معاك او اكون رخمه😂بس انت زي م انا عرفاك يعني دمك خفيف كالعاده وبتحلي اي قاعده وبتعرف تفكني وتنكشني بتعرف تخليني اتكلم اه انت كان باين عليك بردو التوتر شويه بس انت بتعرف تحلي اي قاعده عمتاااا ودي حاجه انا مش قيلهالك عشان متتغرش في نفسك👀😂بس فعلاا انت متعرفش بتضحكني ازاي ولا انا بحب طريقه كلامك ازاي ولا بحبك انت كلك ازاي اصلا🥹🤍🫂 بحبك يوزتي🥹🤍🫂", side: "left" },
+  { image: `${BASE}assets/letter2.jpg`, text: "كنت مكسوفههه اويي وانت ماسك ايدي وكانت ايدي متلجه وقتها😂بس ف نفس الوقت كنت مبسوطه اوي ان لقيت شخصيتك وكلامك معايا وحنا لوحدنا زي م كنت بشوف طريقتك وحنا كلنا مع بعض لقيت ان وانت قاعد معايا لوحدنا شخصيتك هيا هيا وكلامك هوا هوا وبقيت مبسوطه اويي انك شخص طبيعي جدااا لان انا مبعرفش اتصنع وان اخيراا لقيت حد شبهي🥹🤍🤍🤍🤍🤍🤍🤍🫂", side: "left" },
+  { image: `${BASE}assets/letter3.jpg`, text: "يوووم الفررررح🤨❤️ هوا كان عباره عن غيره وزعل ولغبطه كتيير بس الحمدلله عدتتتت بس بعيد عن اي حاجهه كنت معجبه بالشياكهه اوي اوييي بتاعتييي🫣😂😂😂بهززرر يحموديي لا نتكلممم بجدد بقاااا انا حقيقي كنت معجبه بشياكتك اوييي وكل حاجه فيك اليوم دا كانت تحفهه مكنش فيه غلطههه حرفياا وكدا كدا انت في فرح او من غير فرح دايما شياكه يحموديي بجدد مش هنكررر دااا كل سنه وانت اغلي الناس🥹اغلب الناس اييي!!! دا انت الدنيا كلهاا كل سنه وانت حبيبي اللي معوضني عن الدنيا بحالها مش محتاجه ولا لقرايب ولا لصحاب انت معوضني عن كلو انت بجدد صحبي واهلي وناسييي وكل حاجه فحياتي ينور عيني انت😭❤️❤️❤️❤️❤️❤️❤️❤️❤️🫂🌏", side: "left" },
+  { image: `${BASE}assets/letter4.jpg`, text: "يحبيبي انتتت مش هنسيي اليوم داا بجددد ومش هنسي انت تعبت ازاي عشاني ولحد دلوقتي بتتعب عشاني وعشان تفرحني ونا بشوف دا دايما والله كنت بعتالك اني هروح دا مع صحابي عشان نفسي اجربوا مفيش يومين او تاني يوم تقريبا لقيتك واخدني هناك لا وقبلها دخلتني سينيما وجبت حاجات وكل دا عشان تفرحني ونا عارفه متعرفش ان فرحتي بوجودك انت اصلا متعرفش ان ميفرقليش غيرك انت اصلااا ومش حاجه بتفرحني غيرك انت وبس وجودك وبس يحبيبي كل سنه وانت معايا دايما يارببب ومنبعدش ابداا عشان انت الاولويه فحياتي بجد مفيش حاجه بتكمل من غيرك انت يحبيبي ربنا يخليك ليا وميحرمنيش منك ابدا يارب يحياتي كلها😭❤️❤️❤️❤️🫂🌏", side: "left" },
+  { image: `${BASE}assets/letter5.jpg`, text: "حمودييي يحبيبي كل سنه وانت طيب كل سنه وانت معايا عشان بجد مفيش حاجه بتكمل من غيرك مبعرفش اعمل حاجه غير بيك انت كنت كل شويه تقولي عايز اسمع منك حبتيني ليه ونا كنت افضل اهزر واتهرب بس المرادي هرد بجد بقاا انا حبيتك عشان انت فعلا مختلف عن كل الرجاله اه انت الاول والاخير يحمودي بس انت بجدد مختلف لقيت فيك اللي كنت عيزاه من الشخص اللي هيدخل حياتي حنيه وجدعنه وراجل بمعني الكلمه غيرتلي مفهومي عن الرجاله كلها اصلا وانت مفيش زيك يحموديي والله بحبك يوزتييي🫣💕💕💕🫂", side: "left" },
+  { image: `${BASE}assets/letter6.jpg`, text: "وهنا كنا في السينيما وكنت مبسوطه انك لما عرفت ان بحب اما اخرج ادخل سينيما ما شاء الله كرهتني فيها😂لا طبعا يحموديي والله ببقي مبسوطه اوي انك مهتم بكل تفصيله وانك بتعمل دا عشان تفرحني انت عارف اني مش بفرح بالحاجه نفسها قد م بفرح ب انك فكرت فيا اصلا!!!❤️ربنا يخليك ليا يحبيبي وكل عيد ميلاد ليك وانت معايا انا ينور عيون حبيبتك من جوااا😭❤️❤️❤️🫂", side: "right" },
+  { image: `${BASE}assets/letter7.jpg`, text: "هنا كنت مخرجني بردو وقومت فاجئتني عشان عيد ميلادي فرحتي مكنتش تتوصف وقتها ولحد دلوقتي اما اقعد وافتكر اللي بتعملوا عشاني كداا بفرح فرحه الدنيااا بجدددد مفيش في غلاوتك ولا في ف حبي ليك والله يحموديي بحبك اوييي🥹❤️❤️❤️❤️❤️❤️❤️❤️🫂", side: "right" },
+  { image: `${BASE}assets/letter8.jpg`, text: "فاكرر اليوم داا!!!!🥹😂💛 انا خدتني وقعدنا نلعب قد كداا بس نص اللعب لعبتها انت لوحدك عشان طبعا انا لابسه جيبه ومش هعرف🙂بس كنت مبسوطهه بردو والله اهه كنت هموت والعب واتنططتت معاك😂بس عادي مش مهم المهم اني معاك وانك فرحتني جدااا والله وبتتغرم عشاني كتيير اوي وببقي مدايقه🙂بس وجودك معايا بيبقي مفرحني اوي يحبيبي والله كل العمر واحنا سواا يحبيبي وان شاء الله عيد ميلادك الجي اشوفك كدا محقق كل اللي نفسك فيه يانور عيني انت🥹💛💛💛💛💛🫂🌏", side: "right" },
+  { image: `${BASE}assets/letter9.jpg`, text: "كنت نازله اقعد لوحدي ومش عامله حسابي خالص اني هشوفك ولا انك جي وروحت لقيتك مستنيني اصلا ومسبتنيش انزل اقعد لوحدي مش متخيل فرحتي وخضتني في نفس الوقت بس تقريبا مكنش فيه حد مبسوط قدييي اليوم دااا اكن طفلهه وابوها جالها والله😭❤️انت حبيبي وصحبي ودنيتي كلها والله ربنا يخليك ليا يحبيبي ومحرمنيش منك ولا من ضحكتك الحلوه ديي يانور عيني🥹❤️❤️❤️🫂🌏", side: "right" },
+  { image: `${BASE}assets/letter10.jpg`,text: "بحبك اوي اوي يحموديي🥹❤️❤️❤️🫂 عشان انت بس بتحبني اقولك كدا😂❤️ العمر كلو ليك يارب يحبيبي وان شاء الله سنه دي تكون سنه خير ليك من كلوو وتكون سنه عوض ليك عن كل تعب وربنا يفرح قلبك دايما يارب يحبيبي بحبك يوزتي❤️🫂🌏", side: "right" },
 ];
 
 
 
 
+
+// كتابة على الراديو بدون ما نحمّل خط من النت (ده كان بيعطّل ظهور الراديو)
+function CanvasLabel({ text, position, width, height, color }) {
+  const texture = useMemo(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1024;
+    canvas.height = Math.round(1024 * (height / width));
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = color;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    let size = canvas.height * 0.9;
+    const setFont = () => (ctx.font = `700 ${size}px Arial, Helvetica, sans-serif`);
+    setFont();
+    while (ctx.measureText(text).width > canvas.width * 0.96 && size > 10) {
+      size -= 3;
+      setFont();
+    }
+    ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }, [text, width, height, color]);
+
+  useEffect(() => () => texture.dispose(), [texture]);
+
+  return (
+    <mesh position={position}>
+      <planeGeometry args={[width, height]} />
+      <meshBasicMaterial map={texture} transparent toneMapped={false} />
+    </mesh>
+  );
+}
 
 function RadioModel({
   stage,
@@ -66,17 +125,17 @@ function RadioModel({
     if (!radioRef.current) return;
 
     const mobile = size.width <= 700;
-    const intro = stage === "intro";
+    const intro = stage === "intro" || stage === "lock";
     const finale = stage === "finale" || stage === "notebook";
 
     // مكان الراديو قبل الفتح وبعده
     const targetPosition = intro
       ? mobile
-        ? new THREE.Vector3(-0.7, -2.15, 0)
-        : new THREE.Vector3(-3.35, -1.65, 0)
+        ? _pos.set(-0.7, -2.15, 0)
+        : _pos.set(-3.35, -1.65, 0)
       : finale
-        ? new THREE.Vector3(-8, -5, 0)
-        : new THREE.Vector3(0, mobile ? -0.35 : -0.15, 0);
+        ? _pos.set(-8, -5, 0)
+        : _pos.set(0, mobile ? -0.35 : -0.15, 0);
 
     // حجم الراديو قبل الفتح وبعده
     const targetScale = intro
@@ -95,7 +154,7 @@ function RadioModel({
     );
 
     radioRef.current.scale.lerp(
-      new THREE.Vector3(targetScale, targetScale, targetScale),
+      _scl.set(targetScale, targetScale, targetScale),
       1 - Math.exp(-delta * 1.35)
     );
 
@@ -117,7 +176,7 @@ function RadioModel({
     camera.position.copy(cameraPosition.current);
 
     cameraLook.current.lerp(
-      new THREE.Vector3(0, 0, 0),
+      _zero,
       1 - Math.exp(-delta * 1.1)
     );
 
@@ -154,9 +213,7 @@ function RadioModel({
           <RoundedBox
             args={[3.95, 2.75, 0.88]}
             radius={0.32}
-            smoothness={20}
-            castShadow
-            receiveShadow
+            smoothness={4}
           >
             <meshStandardMaterial
               color={blue}
@@ -169,7 +226,7 @@ function RadioModel({
           <RoundedBox
             args={[3.9, 0.78, 0.12]}
             radius={0.24}
-            smoothness={16}
+            smoothness={4}
             position={[0, 0.96, 0.43]}
           >
             <meshStandardMaterial
@@ -190,43 +247,21 @@ function RadioModel({
           </mesh>
 
           {/* الكتابة */}
-          <Text
+          <CanvasLabel
+            text="RETRO SOUND"
             position={[0, 1.03, 0.505]}
-            fontSize={0.27}
+            width={2.2}
+            height={0.34}
             color="#101725"
-            anchorX="center"
-            anchorY="middle"
-          >
-            RETRO SOUND
-          </Text>
+          />
 
-          <Text
+          <CanvasLabel
+            text="OLD SCHOOL RETRO SOUND"
             position={[0, 0.79, 0.505]}
-            fontSize={0.085}
+            width={1.6}
+            height={0.13}
             color="#18243a"
-            anchorX="center"
-            anchorY="middle"
-          >
-            OLD SCHOOL RETRO SOUND
-          </Text>
-
-          {/* الأزرار العلوية الأصلية */}
-          {[-0.48, 0, 0.48].map((x, index) => (
-            <RoundedBox
-              key={index}
-              args={[0.43, 0.22, 0.19]}
-              radius={0.045}
-              smoothness={10}
-              position={[x, 1.39, 0.02]}
-              castShadow
-            >
-              <meshStandardMaterial
-                color={silver}
-                metalness={0.65}
-                roughness={0.23}
-              />
-            </RoundedBox>
-          ))}
+          />
 
           {/* حلقة التعليق المعدنية */}
           <mesh
@@ -245,9 +280,8 @@ function RadioModel({
           <RoundedBox
             args={[2.48, 1.8, 0.14]}
             radius={0.22}
-            smoothness={20}
+            smoothness={4}
             position={[-0.35, -0.22, 0.49]}
-            castShadow
           >
             <meshStandardMaterial
               color="#c9cbd0"
@@ -260,7 +294,7 @@ function RadioModel({
           <RoundedBox
             args={[2.31, 1.64, 0.035]}
             radius={0.19}
-            smoothness={16}
+            smoothness={4}
             position={[-0.35, -0.22, 0.575]}
           >
             <meshStandardMaterial
@@ -274,7 +308,7 @@ function RadioModel({
           <RoundedBox
             args={[1.97, 0.85, 0.045]}
             radius={0.28}
-            smoothness={16}
+            smoothness={4}
             position={[-0.35, -0.2, 0.61]}
           >
             <meshStandardMaterial
@@ -288,7 +322,7 @@ function RadioModel({
           {[-0.91, 0.21].map((x, index) => (
             <group key={index} position={[x, -0.2, 0.66]}>
               <mesh>
-                <cylinderGeometry args={[0.37, 0.37, 0.12, 64]} />
+                <cylinderGeometry args={[0.37, 0.37, 0.12, 32]} />
                 <meshStandardMaterial
                   color="#12151c"
                   metalness={0.85}
@@ -297,7 +331,7 @@ function RadioModel({
               </mesh>
 
               <mesh position={[0, 0, 0.065]}>
-                <ringGeometry args={[0.285, 0.335, 64]} />
+                <ringGeometry args={[0.285, 0.335, 32]} />
                 <meshStandardMaterial
                   color="#777b84"
                   metalness={0.9}
@@ -306,7 +340,7 @@ function RadioModel({
               </mesh>
 
               <mesh position={[0, 0, 0.075]}>
-                <circleGeometry args={[0.28, 64]} />
+                <circleGeometry args={[0.28, 32]} />
                 <meshStandardMaterial
                   color="#090c12"
                   metalness={0.65}
@@ -339,7 +373,7 @@ function RadioModel({
           <RoundedBox
             args={[1.35, 0.12, 0.055]}
             radius={0.035}
-            smoothness={8}
+            smoothness={4}
             position={[-0.35, -1.2, 0.46]}
           >
             <meshStandardMaterial
@@ -362,7 +396,7 @@ function RadioModel({
             return (
               <group
                 key={station.number}
-                position={[-0.48 + index * 0.48, 1.39, 0.16]}
+                position={[(index - (STATIONS.length - 1) / 2) * 0.48, 1.39, 0.16]}
                 onClick={(event) => {
                   event.stopPropagation();
 
@@ -371,10 +405,15 @@ function RadioModel({
                   }
                 }}
               >
+                <mesh position={[0, 0, 0.12]}>
+                  <planeGeometry args={[0.46, 0.5]} />
+                  <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+                </mesh>
+
                 <RoundedBox
                   args={[0.43, 0.22, 0.19]}
                   radius={0.045}
-                  smoothness={10}
+                  smoothness={4}
                   position={[0, 0, -0.035]}
                 >
                   <meshStandardMaterial
@@ -387,7 +426,7 @@ function RadioModel({
                 <RoundedBox
                   args={[0.36, 0.12, 0.16]}
                   radius={0.035}
-                  smoothness={10}
+                  smoothness={4}
                   position={[0, selected ? 0.035 : 0, 0.035]}
                 >
                   <meshStandardMaterial
@@ -412,9 +451,8 @@ function RadioModel({
           <RoundedBox
             args={[0.19, 0.95, 0.2]}
             radius={0.075}
-            smoothness={16}
+            smoothness={4}
             position={[1.94, -0.12, 0.03]}
-            castShadow
           >
             <meshStandardMaterial
               color="#d6d8dc"
@@ -426,7 +464,7 @@ function RadioModel({
           <RoundedBox
             args={[0.08, 0.73, 0.035]}
             radius={0.035}
-            smoothness={10}
+            smoothness={4}
             position={[1.94, -0.12, 0.14]}
           >
             <meshStandardMaterial
@@ -476,9 +514,12 @@ function RadioModel({
 
 
 export default function App() {
-  const [stage, setStage] = useState("intro");
+  const [stage, setStage] = useState("lock");
+  const [passInput, setPassInput] = useState("");
+  const [lockError, setLockError] = useState("");
+  const [lockShake, setLockShake] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
 const [visibleLine, setVisibleLine] = useState(-1);
-const [finaleReady, setFinaleReady] = useState(false);
   const [activeStation, setActiveStation] = useState(-1);
   const [heardStations, setHeardStations] = useState([]);
   const [showPicture, setShowPicture] = useState(false);
@@ -504,21 +545,6 @@ useEffect(() => {
   return () => timers.forEach(clearTimeout);
 }, [stage]);
 
-useEffect(() => {
-  if (stage !== "finale") {
-    setFinaleReady(false);
-    return;
-  }
-
-  setFinaleReady(false);
-
-  const timer = setTimeout(() => {
-    setFinaleReady(true);
-  }, 5700);
-
-  return () => clearTimeout(timer);
-}, [stage]);
-
   useEffect(() => {
     return () => {
       if (progressTimer.current) clearInterval(progressTimer.current);
@@ -530,6 +556,36 @@ useEffect(() => {
       }
     };
   }, []);
+
+  // أغنية الرسالة الأخيرة: بتشتغل لما الورقة تفتح وتقف لما تقفل الصفحة
+  useEffect(() => {
+    if (stage !== "notebook") return;
+
+    const song = new Audio(`${BASE}assets/song.mp3`);
+    song.loop = true;
+    song.volume = 0.85;
+    song.play().catch(() => {});
+
+    return () => {
+      song.pause();
+      song.src = "";
+    };
+  }, [stage]);
+
+  function submitPassword(event) {
+    event.preventDefault();
+    if (unlocking) return;
+
+    if (normalizeDigits(passInput) === normalizeDigits(PASSWORD)) {
+      setLockError("");
+      setUnlocking(true);
+      setTimeout(() => setStage("intro"), 650);
+    } else {
+      setLockError("الباسوورد غلط، جرب تاني 🤨");
+      setLockShake(false);
+      requestAnimationFrame(() => setLockShake(true));
+    }
+  }
 
 function openRadio() {
   if (stage !== "intro") return;
@@ -570,6 +626,7 @@ function openRadio() {
     setShowPicture(true);
 
     const audio = new Audio(station.audio);
+    audio.preload = "auto";
     audioRef.current = audio;
 
     audio.addEventListener("ended", () => {
@@ -603,6 +660,7 @@ function openRadio() {
     audio
       .play()
       .then(() => {
+        if (audioRef.current !== audio) return;
         setPlaying(true);
 
         progressTimer.current = setInterval(() => {
@@ -644,17 +702,16 @@ function openRadio() {
       <div className="paper-grain" />
 
       <Canvas
-        shadows
-        dpr={[1, 1.7]}
+        dpr={[1, 1.5]}
+        frameloop={stage === "notebook" ? "never" : "always"}
         camera={{ position: [0, 0, 9.5], fov: 40 }}
-        gl={{ antialias: true, alpha: true }}
+        gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
       >
         <ambientLight intensity={1.15} />
 
         <directionalLight
           position={[3, 6, 7]}
           intensity={2.2}
-          castShadow
           shadow-mapSize-width={1024}
           shadow-mapSize-height={1024}
         />
@@ -671,7 +728,12 @@ function openRadio() {
           color="#c4e8ff"
         />
 
-        <Environment preset="studio" />
+        <Environment resolution={128} frames={1}>
+          <Lightformer form="rect" intensity={2.5} position={[0, 5, 4]} scale={[10, 3, 1]} />
+          <Lightformer form="rect" intensity={1.5} position={[-5, 1, 2]} rotation-y={Math.PI / 2} scale={[6, 4, 1]} />
+          <Lightformer form="rect" intensity={1.5} position={[5, 1, 2]} rotation-y={-Math.PI / 2} scale={[6, 4, 1]} />
+          <Lightformer form="ring" intensity={1} color="#ffdce5" position={[0, -3, 3]} scale={4} />
+        </Environment>
 
         <RadioModel
           stage={stage}
@@ -684,11 +746,39 @@ function openRadio() {
         <ContactShadows
           position={[-2.7, -2.05, -0.1]}
           opacity={0.28}
+          resolution={256}
           scale={7}
           blur={2.6}
           far={4}
         />
       </Canvas>
+
+      {stage === "lock" && (
+        <section className={`lock-screen ${unlocking ? "lock-out" : ""}`} dir="rtl">
+          <form
+            className={`lock-card ${lockShake ? "lock-shake" : ""}`}
+            onSubmit={submitPassword}
+          >
+            <div className="lock-icon">🔒</div>
+            <h1>استنى استنى!</h1>
+            <p>الهدية دي سر... اكتب الباسوورد</p>
+
+            <input
+              type="password"
+              value={passInput}
+              onChange={(event) => setPassInput(event.target.value)}
+              placeholder="اكتب الباسوورد"
+              autoComplete="off"
+              autoFocus
+            />
+
+            <button type="submit">افتح الهدية</button>
+
+            {HINT && <span className="lock-hint">{HINT}</span>}
+            <span className="lock-error">{lockError}</span>
+          </form>
+        </section>
+      )}
 
       {stage === "intro" && (
 <section className="intro-copy" dir="rtl">
@@ -739,6 +829,7 @@ function openRadio() {
 
               <img
                 src={STATIONS[activeStation].image}
+                decoding="async"
                 alt={`صورة المحطة ${STATIONS[activeStation].number}`}
                 onError={(event) => {
                   event.currentTarget.style.opacity = "0";
@@ -851,6 +942,8 @@ window.scrollTo({ top: 0, behavior: "instant" });
                 <div className="letter-photo">
                   <img
                     src={line.image}
+                    loading="lazy"
+                    decoding="async"
                     alt={`صورة الرسالة ${index + 1}`}
                     onError={(event) => {
                       event.currentTarget.style.visibility = "hidden";
@@ -863,7 +956,7 @@ window.scrollTo({ top: 0, behavior: "instant" });
           </article>
 
           <p className="notebook-signature">
-            made by 4U
+            made by <a class="my-link" href="https://mohvmed-imvm.github.io/4U-celebration/">4U</a>
           </p>
         </section>
       )}
